@@ -1,1 +1,82 @@
+name: Build Shader Senja Kaito
+on:
+  workflow_dispatch:
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: devendrn/newb-x-mcbe
+          ref: f6858f8e864e8921be73913b377be3ecf683e9f8
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements.txt
+      - name: Atur gaya Senja Kaito
+        run: |
+          cat > /tmp/patch.py <<'PY'
+          import re, uuid
+          def edit(path, pattern, new):
+              s = open(path).read()
+              s, n = re.subn(pattern, lambda m: new, s, count=1, flags=re.M)
+              assert n == 1, "tidak ketemu: " + pattern
+              open(path, "w").write(s)
 
+          c = "src/newb/config.h"
+          def setel(name, value):   # aktifkan / ubah satu pengaturan
+              edit(c, r"^(//)?#define %s(?![A-Za-z0-9_]).*$" % name, "#define %s %s" % (name, value))
+
+          # warna: hangat lembut, tidak terlalu realistis
+          setel("NL_EXPOSURE", "1.2")
+          setel("NL_SATURATION", "1.2")
+          setel("NL_SHADOW_INTENSITY", "0.6")
+          setel("NL_DAWN_SUNLIGHT_COL", "vec3(1.0,0.48,0.12)")
+          setel("NL_OVERWORLD_TORCH_COL", "vec3(1.0,0.62,0.16)")
+          # langit senja ungu-jingga
+          setel("NL_DAWN_ZENITH_COL", "vec3(0.28,0.16,0.62)")
+          setel("NL_DAWN_HORIZON_COL", "vec3(2.8,0.75,0.3)")
+          setel("NL_DAWN_EDGE_COL", "vec3(2.2,1.2,0.5)")
+          setel("NL_NIGHT_ZENITH_COL", "vec3(0.02,0.015,0.09)")
+          setel("NL_NIGHT_HORIZON_COL", "vec3(0.06,0.04,0.16)")
+          # aurora emas-biru, bintang jatuh
+          setel("NL_AURORA", "0.9")
+          setel("NL_AURORA_COL1", "vec3(1.0,0.72,0.08)")
+          setel("NL_AURORA_COL2", "vec3(0.1,0.25,1.0)")
+          setel("NL_SHOOTING_STAR_DELAY", "30.0")
+          # ringan: awan lembut satu lapis, gelombang pelan
+          setel("NL_CLOUD_TYPE", "1")
+          setel("NL_GODRAY", "0.15")
+          setel("NL_PLANTS_WAVE", "0.04")
+          setel("NL_WATER_TRANSPARENCY", "0.8")
+          setel("NL_WATER_TINT", "vec3(0.35,0.85,0.75)")
+          setel("NL_GROUND_RAIN_PUDDLES", "0.5")
+
+          p = "src/newb/pack_config.toml"
+          edit(p, r"^name = .*$", 'name = "Senja Kaito"')
+          edit(p, r"^version = .*$", "version = [0, 1, 0]")
+          edit(p, r"^uuid = .*$", 'uuid = "%s"' % uuid.uuid4())
+          s = open(p).read()
+          head = s[:s.index("# subpacks are arranged")]
+          open(p, "w").write(head + '''
+          [[subpack]]
+          define = "NO_WAVE"
+          materials = ["RenderChunk"]
+          description = "Tanpa gelombang (paling ringan)"
+
+          [[subpack]]
+          define = "DEFAULT"
+          materials = []
+          description = "Default"
+          ''')
+          PY
+          python3 /tmp/patch.py
+      - name: Kompilasi
+        run: |
+          ./build.sh setup
+          ./build.sh pack -p android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shader-Senja-Kaito
+          path: build/*.mcpack
+          if-no-files-found: error
